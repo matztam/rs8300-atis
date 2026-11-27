@@ -27,6 +27,7 @@ This repository shows how to read and rewrite ATIS and MMSI directly in the radi
 | Serial number (10 digits) | words **0x14–0x1D**, one digit per word in the **high nibble of the high byte** |
 | DSC/MMSI enable | word **0x3E**, high byte, **bit `0x08`** |
 
+- The **serial number** in the EEPROM is the one printed on the unit's type plate (written there with a dot, e.g. `99xxxxx.xxx`), stored as ten digits without the dot. It is written at the factory and should never be changed; `atis.py` leaves it untouched. On both test units it starts with `99`, which may be the production year (1999) – unverified.
 - **No checksum** protects ATIS or MMSI. Changed values are accepted at the next power-on.
 - When the numbers are entered on the handset, the firmware stores them in exactly this format.
 - Handset codes (as in the manual): **`E ↑ 83 E`** / **`E ↑ 93 E`** enter the **first** five digits of ATIS / MMSI, **`E ↑ 82 E`** / **`E ↑ 92 E`** the **last** five. **`E ↑ 88 E`** / **`E ↑ 98 E`** show the first five, **`E ↑ 87 E`** / **`E ↑ 97 E`** the last five. A 9-digit MMSI is shown with a trailing `0`.
@@ -41,7 +42,7 @@ Determined on two units (firmware label "017" on the 87C51, Dutch inland version
 |---|---|---|
 | 0x00–0x0F | Nibble block, one nibble per channel (values 0, 1, 2, `F`). `F` = channel not available. Copying the two nibbles that differed from a unit with channel 31 (in words 0x05 and 0x0F) made channel 31 available. | verified (channel enable) |
 | 0x10–0x13 | `FFFF` | observation |
-| **0x14–0x1D** | **Serial number** (high byte, high nibble) and **MMSI** (low byte, high nibble), one digit per word, low nibbles `F` | **verified** |
+| **0x14–0x1D** | **Serial number** (high byte, high nibble; matches the type plate) and **MMSI** (low byte, high nibble), one digit per word, low nibbles `F` | **verified** |
 | 0x1E–0x2D | `FFFF` | observation |
 | **0x2E–0x2F** | **ATIS digits 1–8**, packed BCD | **verified** |
 | 0x30–0x37 | Two 4-word records, contents unknown. Differ between the units. | unknown |
