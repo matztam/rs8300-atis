@@ -43,9 +43,20 @@ void dump() {
   }
 }
 
-void setup() {
-  pinMode(PIN_CS, OUTPUT); pinMode(PIN_SK, OUTPUT); pinMode(PIN_DI, OUTPUT); pinMode(PIN_DO, INPUT_PULLUP);
+// Drive the bus only while a command runs; otherwise all pins are high-impedance,
+// so the clip can stay attached while the radio's own CPU uses the EEPROM.
+void busOn() {
   digitalWrite(PIN_CS, LOW); digitalWrite(PIN_SK, LOW); digitalWrite(PIN_DI, LOW);
+  pinMode(PIN_CS, OUTPUT); pinMode(PIN_SK, OUTPUT); pinMode(PIN_DI, OUTPUT); pinMode(PIN_DO, INPUT_PULLUP);
+}
+void busOff() {
+  digitalWrite(PIN_CS, LOW); delayMicroseconds(5);
+  pinMode(PIN_CS, INPUT); pinMode(PIN_SK, INPUT); pinMode(PIN_DI, INPUT); pinMode(PIN_DO, INPUT);
+  digitalWrite(PIN_SK, LOW); digitalWrite(PIN_DI, LOW);   // no internal pull-ups
+}
+
+void setup() {
+  busOff();
   Serial.begin(115200);
   Serial.println(F("93C46/AK93C45A ready: d | r <adr> | w <adr> <word>"));
 }
@@ -55,6 +66,7 @@ void loop() {
   String line = Serial.readStringUntil('\n'); line.trim();
   if (line.length() == 0) return;
   char cmd = line.charAt(0); unsigned int a = 0, v = 0;
+  busOn();
   if (cmd == 'd') dump();
   else if (cmd == 'r' && sscanf(line.c_str() + 1, "%x", &a) == 1 && a < 64) { hex4(readWord(a)); Serial.println(); }
   else if (cmd == 'w' && sscanf(line.c_str() + 1, "%x %x", &a, &v) == 2 && a < 64) {
@@ -62,4 +74,5 @@ void loop() {
     Serial.print(ok ? F("write ok, readback ") : F("TIMEOUT, readback "));
     hex4(rb); Serial.println(rb == v ? F("(verify ok)") : F("(VERIFY FAILED)"));
   } else Serial.println(F("?  d | r <adr> | w <adr> <word>"));
+  busOff();
 }
