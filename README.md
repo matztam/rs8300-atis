@@ -40,17 +40,15 @@ Determined on two units (firmware label "017" on the 87C51, Dutch inland version
 
 | Words | Content | Status |
 |---|---|---|
-| 0x00–0x0F | Nibble block, one nibble per channel (values 0, 1, 2, `F`). `F` = channel not available. Copying the two nibbles that differed from a unit with channel 31 (in words 0x05 and 0x0F) made channel 31 available. | verified (channel enable) |
-| 0x10–0x13 | `FFFF` | observation |
+| **0x00–0x13** and **0x1E–0x2D** | **Per-channel override table** (one word per channel). The firmware indexes it as `(0x1E + channel_index) & 0x3F`, so it wraps across these two ranges and deliberately **skips the MMSI block 0x14–0x1D**. Per slot: **high byte** = availability (`0xFF` = no override → use the built-in channel plan); **low byte, high nibble** = channel type (`0xF` = channel disabled, otherwise a type code 0–7); **low byte, low nibble** = flags (duplex/TX, checked against `0x0C`). Copying the two differing words from a unit with channel 31 (words 0x05 and 0x0F) made channel 31 available. | verified (channel enable); format confirmed in firmware |
 | **0x14–0x1D** | **Serial number** (high byte, high nibble; matches the type plate) and **MMSI** (low byte, high nibble), one digit per word, low nibbles `F` | **verified** |
-| 0x1E–0x2D | `FFFF` | observation |
 | **0x2E–0x2F** | **ATIS digits 1–8**, packed BCD | **verified** |
-| 0x30–0x37 | Two 4-word records, contents unknown. Differ between the units. | unknown |
+| 0x30–0x37 | **Configuration / calibration block.** Read at power-on into RAM; words 0x34–0x37 feed the DAC loader (power level, squelch span, band bits). Differ between units because the alignment differs. | firmware-confirmed |
 | 0x38–0x3B | Calibration data, see below | partly verified |
-| **0x3C** | **Low byte: last selected channel** (BCD). High byte: firmware state/mode bits, written by the firmware at runtime – **not** the squelch (the manual says squelch always starts at 3). | **verified** (low byte) |
-| **0x3D** | **High byte: ATIS digits 9–10**, packed BCD. Low byte unknown – leave unchanged. | **verified** (high byte) |
+| **0x3C** | **Low byte: last selected channel** (BCD). **High byte: channel-set / mode** – bits 1/2/3 of the active nibble drive the three band relays (P1.4/P1.5/P1.6) that select INT / ZEE / RIJN / US (see *Channel sets*). The firmware rewrites this byte at runtime, so it changes between dumps. It is **not** the squelch. | **verified** (low byte); mode decoded in firmware |
+| **0x3D** | **High byte: ATIS digits 9–10**, packed BCD. Low byte: calibration (a constant, `0x16` on both units) – leave unchanged. | **verified** (high byte) |
 | **0x3E** | **High byte, bit `0x08`: DSC/MMSI enable** (factory value `00` → MMSI functions show `error`). Low byte: calibration (see below). | **verified** |
-| 0x3F | Configuration. Influences whether `E 1` may switch channel sets. Not a simple checksum (sum, XOR and common CRC16 variants tested). | partly verified |
+| 0x3F | **Option / configuration bits**, not a checksum. The firmware reads individual bits (bit 0 feeds the enable gate, bit 2 a mode flag); it influences whether `E 1` may switch channel sets. Sum, XOR and common CRC16 variants were ruled out. | firmware-confirmed |
 
 ### Calibration values
 
@@ -77,7 +75,16 @@ The remaining values (Filter2/3 Dup, Filter3 Sim, Refosc, Mod, vco, VcoF, Af adj
 
 ### Channel sets
 
-The Dutch inland version knows **INT, ZEE, RIJN and US**. The start-up channel set depends on several configuration bytes together (high byte of 0x3C, 0x3A, low byte of 0x3D, 0x3E, 0x3F). With the factory configuration both units started in INT and `E 1` was blocked (`ERROR`). The firmware stores state bits in the high byte of 0x3C at runtime, so this byte changes between dumps.
+The Dutch inland version knows four channel sets:
+
+| Mode | Channel plan |
+|---|---|
+| **INT** | International maritime VHF channels |
+| **US** | US / Canadian channel plan (different duplex spacing) |
+| **ZEE** | Dutch coastal / maritime ("zee" = sea) |
+| **RIJN** | Rhine inland-waterway regime ("rijn" = Rhine) – **this is the mode that transmits the ATIS**, which is why the ATIS has to be programmed at all |
+
+The active set is selected by the **high byte of word 0x3C**: bits 1, 2 and 3 of the active nibble drive three band relays (P1.4, P1.5, P1.6). The firmware keeps two relay patterns in that byte (a flag selects the high or low nibble), so a single byte encodes the set plus its sub-state. The names INT/ZEE/RIJN/US come from the authority's channel plan, not from the chip; the firmware only switches the relays and picks the matching channel overrides (table above). The start-up set also depends on several configuration bytes together (high byte of 0x3C, 0x3A, low byte of 0x3D, 0x3E, 0x3F). With the factory configuration both units started in INT and `E 1` was blocked (`ERROR`). Because the firmware rewrites the high byte of 0x3C at runtime, this byte changes between dumps.
 
 ## Hardware
 
